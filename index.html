@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Professional Image Gallery</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        bg: "#0f1724",
+                        card: "#0b1220",
+                        accent: "#7c3aed",
+                        muted: "#94a3b8",
+                    },
+                    borderRadius: {
+                        xl: "12px",
+                    },
+                },
+            },
+        };
+    </script>
+    <style>
+        .fade-in {
+            animation: fadeIn 0.5s ease-in-out;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .image-card {
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .image-card::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, rgba(124, 58, 237, 0.1), rgba(99, 102, 241, 0.1));
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        .image-card:hover::before {
+            opacity: 1;
+        }
+
+        .image-card:hover {
+            transform: translateY(-8px);
+            box-shadow: 0 20px 40px rgba(124, 58, 237, 0.3);
+        }
+
+        .loading {
+            background: linear-gradient(90deg, #0b1220 25%, #1a2438 50%, #0b1220 75%);
+            background-size: 200% 100%;
+            animation: loading 1.5s infinite;
+        }
+
+        @keyframes loading {
+            0% {
+                background-position: 200% 0;
+            }
+
+            100% {
+                background-position: -200% 0;
+            }
+        }
+
+        .modal-enter {
+            animation: modalEnter 0.3s ease-out;
+        }
+
+        @keyframes modalEnter {
+            from {
+                opacity: 0;
+                transform: scale(0.9);
+            }
+
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        .zoom-in {
+            cursor: zoom-in;
+        }
+
+        .zoom-out {
+            cursor: zoom-out;
+        }
+
+        #lbImg.zoomed {
+            cursor: grab;
+        }
+
+        #lbImg.zoomed:active {
+            cursor: grabbing;
+        }
+
+        .delete-btn {
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+
+        .image-card:hover .delete-btn {
+            opacity: 1;
+        }
+
+        .grid-layout-btn.active {
+            background: linear-gradient(135deg, #7c3aed, #6366f1);
+        }
+
+        .toast {
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+            }
+
+            to {
+                transform: translateX(0);
+            }
+        }
+    </style>
+</head>
+
+<body class="min-h-screen bg-gradient-to-b from-[#071026] to-bg text-white font-[Inter] p-6">
+    <!-- Toast Notification -->
+    <div id="toast" class="hidden fixed top-4 right-4 z-50 bg-accent px-4 py-3 rounded-lg shadow-lg toast">
+        <p id="toastMsg" class="text-sm"></p>
+    </div>
+
+    <!-- Navbar -->
+    <nav
+        class="flex items-center justify-between bg-[#0b1220]/50 backdrop-blur-md p-4 rounded-2xl shadow-md border border-white/5 mb-6">
+        <div class="text-xl font-semibold tracking-wide flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24"
+                stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+            </svg>
+            ImageGallery
+        </div>
+        <button id="addBtn"
+            class="px-4 py-2 bg-gradient-to-r from-accent to-indigo-600 rounded-full text-sm hover:scale-105 transition-all flex items-center gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24"
+                stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+            </svg>
+            Add Image
+        </button>
+    </nav>
+
+    <div class="max-w-6xl mx-auto">
+        <!-- Header -->
+        <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-4">
+            <div>
+                <h1 class="text-2xl font-bold mb-1">Professional Image Gallery</h1>
+                <p class="text-muted text-sm">Responsive gallery with smooth animations, lightbox viewer, keyboard
+                    navigation, zoom, and filters.</p>
+            </div>
+
+            <div class="flex flex-wrap gap-3 items-center">
+                <!-- View Layout Toggle -->
+                <div class="flex gap-1 bg-white/5 border border-white/10 rounded-full p-1">
+                    <button id="gridView" class="grid-layout-btn active p-2 rounded-full transition-all"
+                        title="Grid View">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                            <path
+                                d="M5 3a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2V5a2 2 0 00-2-2H5zM5 11a2 2 0 00-2 2v2a2 2 0 002 2h2a2 2 0 002-2v-2a2 2 0 00-2-2H5zM11 5a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V5zM11 13a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
+                        </svg>
+                    </button>
+                    <button id="listView" class="grid-layout-btn p-2 rounded-full transition-all" title="List View">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                            <path fill-rule="evenodd"
+                                d="M3 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm0 4a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1z"
+                                clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                </div>
+
+                <!-- Search -->
+                <div
+                    class="flex items-center bg-white/5 border border-white/10 rounded-full px-3 py-2 focus-within:ring-2 focus-within:ring-accent transition-all">
+                    <svg class="w-4 h-4 opacity-70" fill="none" stroke="currentColor" stroke-width="1.5"
+                        viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round"
+                            d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 1010.5 3a7.5 7.5 0 006.15 13.65z" />
+                    </svg>
+                    <input id="q" type="text" placeholder="Search by title or tag"
+                        class="bg-transparent border-0 outline-none text-sm px-2 w-40" />
+                </div>
+
+                <!-- Filters -->
+                <div class="flex gap-2">
+                    <button data-filter="all"
+                        class="filter-btn active bg-gradient-to-r from-accent to-indigo-600 text-white text-sm px-3 py-2 rounded-full transition">All</button>
+                    <button data-filter="nature"
+                        class="filter-btn text-muted border border-white/10 text-sm px-3 py-2 rounded-full hover:text-white hover:border-white/30">Nature</button>
+                    <button data-filter="cities"
+                        class="filter-btn text-muted border border-white/10 text-sm px-3 py-2 rounded-full hover:text-white hover:border-white/30">Cities</button>
+                    <button data-filter="people"
+                        class="filter-btn text-muted border border-white/10 text-sm px-3 py-2 rounded-full hover:text-white hover:border-white/30">People</button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Stats & Options -->
+        <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 mb-4">
+            <div class="flex items-center gap-4">
+                <div id="stats" class="text-muted text-sm">Loading images...</div>
+                <select id="sortBy"
+                    class="bg-transparent border border-white/10 text-muted text-sm px-3 py-2 rounded-lg hover:border-white/30 cursor-pointer">
+                    <option value="default">Sort: Default</option>
+                    <option value="title">Sort: Title</option>
+                    <option value="author">Sort: Author</option>
+                    <option value="category">Sort: Category</option>
+                </select>
+            </div>
+            <div class="flex items-center gap-2">
+                <select id="effect"
+                    class="bg-transparent border border-white/10 text-muted text-sm px-3 py-2 rounded-lg hover:border-white/30">
+                    <option value="none">Effect: None</option>
+                    <option value="b&w">Black & White</option>
+                    <option value="sepia">Sepia</option>
+                    <option value="vibrant">Vibrant</option>
+                </select>
+                <span class="text-muted text-xs bg-white/5 px-2 py-1 rounded-md">← / → navigate · Esc close · Click
+                    zoom</span>
+            </div>
+        </div>
+
+        <!-- Gallery Grid -->
+        <main>
+            <div id="grid"
+                class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 transition-all duration-500 ease-out"></div>
+            <div id="empty" class="hidden text-center py-12 text-muted">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto mb-4 text-muted" fill="none"
+                    viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1"
+                        d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                No images found. Try resetting filters.
+            </div>
+            <div id="loading" class="text-center py-12">
+                <div class="inline-block animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-accent"></div>
+                <p class="text-muted mt-2">Loading images...</p>
+            </div>
+        </main>
+    </div>
+
+    <!-- Lightbox -->
+    <div id="lightbox"
+        class="hidden fixed inset-0 bg-black/90 backdrop-blur-md z-50 flex items-center justify-center p-6">
+        <div class="bg-card rounded-xl overflow-hidden shadow-2xl max-w-5xl w-full relative modal-enter">
+            <div class="relative flex items-center justify-center bg-[#071026] min-h-[60vh] overflow-hidden">
+                <button id="prevBtn"
+                    class="absolute left-4 z-10 bg-white/10 hover:bg-white/20 w-12 h-12 rounded-full text-3xl flex items-center justify-center backdrop-blur-sm transition-all">‹</button>
+                <div class="relative w-full h-full flex items-center justify-center">
+                    <img id="lbImg" src="" alt=""
+                        class="max-h-[70vh] max-w-full rounded-lg transition-all duration-300 zoom-in" />
+                    <div id="lbLoading" class="absolute inset-0 flex items-center justify-center">
+                        <div class="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-accent"></div>
+                    </div>
+                </div>
+                <button id="nextBtn"
+                    class="absolute right-4 z-10 bg-white/10 hover:bg-white/20 w-12 h-12 rounded-full text-3xl flex items-center justify-center backdrop-blur-sm transition-all">›</button>
+            </div>
+            <div class="flex justify-between items-center px-5 py-3 border-t border-white/10">
+                <div>
+                    <div id="lbTitle" class="font-semibold"></div>
+                    <div id="lbTag" class="text-muted text-xs"></div>
+                </div>
+                <div class="flex gap-2">
+                    <button id="shareBtn"
+                        class="text-muted border border-white/10 px-3 py-1 rounded-lg hover:text-white hover:border-white/30 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24"
+                            stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z" />
+                        </svg>
+                        Share
+                    </button>
+                    <button id="downloadBtn"
+                        class="text-muted border border-white/10 px-3 py-1 rounded-lg hover:text-white hover:border-white/30 flex items-center gap-2">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24"
+                            stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                        </svg>
+                        Download
+                    </button>
+                    <button id="closeBtn"
+                        class="text-muted border border-white/10 px-3 py-1 rounded-lg hover:text-white hover:border-white/30">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Image Modal -->
+    <div id="addModal"
+        class="hidden fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="bg-card p-6 rounded-xl w-full max-w-md shadow-lg modal-enter">
+            <h2 class="text-lg font-semibold mb-4">Add New Image</h2>
+            <input id="newTitle" type="text" placeholder="Title"
+                class="w-full mb-3 bg-transparent border border-white/10 px-3 py-2 rounded-lg focus:border-accent outline-none">
+            <input id="newTag" type="text" placeholder="Tag (e.g. Nature)"
+                class="w-full mb-3 bg-transparent border border-white/10 px-3 py-2 rounded-lg focus:border-accent outline-none">
+            <input id="newUrl" type="text" placeholder="Image URL"
+                class="w-full mb-3 bg-transparent border border-white/10 px-3 py-2 rounded-lg focus:border-accent outline-none">
+            <div class="flex justify-end gap-2">
+                <button id="cancelAdd" class="text-muted hover:text-white px-4 py-2 rounded-lg">Cancel</button>
+                <button id="saveAdd"
+                    class="bg-gradient-to-r from-accent to-indigo-600 px-4 py-2 rounded-lg text-sm hover:scale-105 transition">Add</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="mt-10 border-t border-white/10 pt-4 text-center text-sm text-muted">
+        Built with ❤ using <span class="text-accent">Tailwind CSS</span> · © 2025 Image Gallery
+    </footer>
+
+    <!-- JS -->
+    <script>
+        const grid = document.getElementById('grid');
+        const stats = document.getElementById('stats');
+        const emptyState = document.getElementById('empty');
+        const loadingState = document.getElementById('loading');
+        const qInput = document.getElementById('q');
+        const filterButtons = document.querySelectorAll('.filter-btn');
+        const lb = document.getElementById('lightbox');
+        const lbImg = document.getElementById('lbImg');
+        const lbTitle = document.getElementById('lbTitle');
+        const lbTag = document.getElementById('lbTag');
+        const lbLoading = document.getElementById('lbLoading');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const closeBtn = document.getElementById('closeBtn');
+        const downloadBtn = document.getElementById('downloadBtn');
+        const shareBtn = document.getElementById('shareBtn');
+        const effectSelect = document.getElementById('effect');
+        const sortSelect = document.getElementById('sortBy');
+        const addBtn = document.getElementById('addBtn');
+        const addModal = document.getElementById('addModal');
+        const cancelAdd = document.getElementById('cancelAdd');
+        const saveAdd = document.getElementById('saveAdd');
+        const newTitle = document.getElementById('newTitle');
+        const newTag = document.getElementById('newTag');
+        const newUrl = document.getElementById('newUrl');
+        const gridViewBtn = document.getElementById('gridView');
+        const listViewBtn = document.getElementById('listView');
+        const toast = document.getElementById('toast');
+        const toastMsg = document.getElementById('toastMsg');
+
+        let current = 0;
+        let viewMode = 'grid';
+        let isZoomed = false;
+        let zoomScale = 1;
+        let images = [
+            {
+                title: 'Misty Forest',
+                tag: 'Nature',
+                category: 'nature',
+                img: 'https://images.unsplash.com/photo-1448375240586-882707db888b?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1600&q=80',
+                author: 'John Doe'
+            },
+            {
+                title: 'Golden Dunes',
+                tag: 'Nature',
+                category: 'nature',
+                img: 'https://images.unsplash.com/photo-1505118380757-91f5f5632de0?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1600&q=80',
+                author: 'Jane Smith'
+            },
+            {
+                title: 'City Sunset',
+                tag: 'Cities',
+                category: 'cities',
+                img: 'https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1600&q=80',
+                author: 'Alex Johnson'
+            },
+            {
+                title: 'Neon Alley',
+                tag: 'Cities',
+                category: 'cities',
+                img: 'https://images.unsplash.com/photo-1519501025264-65ba15a82390?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1600&q=80',
+                author: 'Michael Chen'
+            },
+            {
+                title: 'Portrait Smile',
+                tag: 'People',
+                category: 'people',
+                img: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1600&q=80',
+                author: 'Sarah Williams'
+            },
+            {
+                title: 'Waves & Rocks',
+                tag: 'Nature',
+                category: 'nature',
+                img: 'https://images.unsplash.com/photo-1505142468610-359e7d316be0?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1600&q=80',
+                author: 'Robert Brown'
+            },
+            {
+                title: 'Historic Bridge',
+                tag: 'Cities',
+                category: 'cities',
+                img: 'https://images.unsplash.com/photo-1502602898536-47ad22581b52?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1600&q=80',
+                author: 'Emma Davis'
+            },
+            {
+                title: 'Street Musician',
+                tag: 'People',
+                category: 'people',
+                img: 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1600&q=80',
+                author: 'David Miller'
+            },
+            {
+                title: 'Aurora Night',
+                tag: 'Nature',
+                category: 'nature',
+                img: 'https://images.unsplash.com/photo-1502134249126-9f3755a50d78?ixlib=rb-4.0.3&ixid=M3wxMjA3fDB8MHxwaG90by1wYWdlfHx8fGVufDB8fHx8fA%3D%3D&auto=format&fit=crop&w=1600&q=80',
+                author: 'Lisa Wilson'
+            }
+        ];
+        let filtered = [...images];
+
+        // Toast notification
+        function showToast(message) {
+            toastMsg.textContent = message;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 3000);
+        }
+
+        // Initialize the gallery
+        function initGallery() {
+            renderGrid(filtered);
+            loadingState.classList.add('hidden');
+        }
+
+        // Sort images
+        function sortImages(list) {
+            const sortBy = sortSelect.value;
+            const sorted = [...list];
+
+            switch (sortBy) {
+                case 'title':
+                    sorted.sort((a, b) => a.title.localeCompare(b.title));
+                    break;
+                case 'author':
+                    sorted.sort((a, b) => a.author.localeCompare(b.author));
+                    break;
+                case 'category':
+                    sorted.sort((a, b) => a.category.localeCompare(b.category));
+                    break;
+            }
+            return sorted;
+        }
+
+        function renderGrid(list) {
+            const sortedList = sortImages(list);
+            grid.innerHTML = '';
+
+            if (!sortedList.length) {
+                emptyState.classList.remove('hidden');
+            } else {
+                emptyState.classList.add('hidden');
+            }
+
+            // Update grid layout based on view mode
+            if (viewMode === 'grid') {
+                grid.className = "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 transition-all duration-500 ease-out";
+            } else {
+                grid.className = "flex flex-col gap-4 transition-all duration-500 ease-out";
+            }
+
+            sortedList.forEach((it, idx) => {
+                const card = document.createElement('div');
+                const originalIdx = images.findIndex(img => img === it);
+
+                if (viewMode === 'grid') {
+                    card.className = "group bg-card border border-white/5 rounded-xl overflow-hidden image-card fade-in relative";
+                    card.innerHTML = `
+                      <div class="relative overflow-hidden">
+                        <div class="thumb-loading loading w-full h-56"></div>
+                        <img src="${it.img}" alt="${it.title}" 
+                             class="w-full h-56 object-cover transition-transform duration-500 group-hover:scale-105 thumb hidden" 
+                             loading="lazy"
+                             onload="this.classList.remove('hidden'); this.previousElementSibling.classList.add('hidden')" />
+                        <button class="delete-btn absolute top-2 right-2 bg-red-500/80 hover:bg-red-600 w-8 h-8 rounded-full flex items-center justify-center transition-all z-10" data-idx="${originalIdx}">
+                            <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20">
+                                <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"/>
+                            </svg>
+                        </button>
+                      </div>
+                      <div class="p-3 flex items-center justify-between">
+                        <div>
+                          <div class="font-semibold text-sm">${it.title}</div>
+                          <div class="text-muted text-xs">${it.tag} • ${it.author}</div>
+                        </div>
+                        <button class="view-btn px-3 py-1 bg-white/10 text-xs rounded-lg hover:bg-white/20 transition flex items-center gap-1" data-idx="${idx}">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                            </svg>
+                            View
+                        </button>
+                      </div>`;
+                } else {
+                    card.className = "group bg-card border border-white/5 rounded-xl overflow-hidden fade-in flex items-center hover:bg-white/5 transition-colors";
+                    card.innerHTML = `
+                      <div class="relative overflow-hidden w-48 flex-shrink-0">
+                        <div class="thumb-loading loading w-48 h-32"></div>
+                        <img src="${it.img}" alt="${it.title}" 
+                             class="w-48 h-32 object-cover thumb hidden" 
+                             loading="lazy"
+                             onload="this.classList.remove('hidden'); this.previousElementSibling.classList.add('hidden')" />
+                      </div>
+                      <div class="p-4 flex-grow flex items-center justify-between">
+                        <div>
+                          <div class="font-semibold text-base mb-1">${it.title}</div>
+                          <div class="text-muted text-sm">${it.tag} • ${it.author}</div>
+                        </div>
+                        <div class="flex gap-2">
+                          <button class="view-btn px-4 py-2 bg-white/10 text-sm rounded-lg hover:bg-white/20 transition flex items-center gap-2" data-idx="${idx}">
+                              <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                              </svg>
+                              View
+                          </button>
+                          <button class="delete-btn bg-red-500/80 hover:bg-red-600 w-10 h-10 rounded-lg flex items-center justify-center transition-all" data-idx="${originalIdx}">
+                              <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
+                                  <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"/>
+                              </svg>
+                          </button>
+                        </div>
+                      </div>`;
+                }
+
+                grid.appendChild(card);
+            });
+
+            // Add event listeners
+            document.querySelectorAll('.view-btn').forEach(btn => {
+                btn.addEventListener('click', () => openLightbox(parseInt(btn.dataset.idx)));
+            });
+
+            document.querySelectorAll('.delete-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    deleteImage(parseInt(btn.dataset.idx));
+                });
+            });
+
+            stats.textContent = `Showing ${sortedList.length} image${sortedList.length !== 1 ? 's' : ''}`;
+            applyEffectToThumbnails();
+        }
+
+        function deleteImage(idx) {
+            if (confirm('Delete this image?')) {
+                images.splice(idx, 1);
+                applyFilters(document.querySelector('.filter-btn.active').dataset.filter);
+                showToast('Image deleted successfully');
+            }
+        }
+
+        function openLightbox(idx) {
+            current = idx;
+            lb.classList.remove('hidden');
+            const it = filtered[current];
+            isZoomed = false;
+            zoomScale = 1;
+
+            // Show loading indicator
+            lbLoading.classList.remove('hidden');
+            lbImg.classList.add('opacity-0');
+
+            // Preload the image
+            const img = new Image();
+            img.onload = () => {
+                lbImg.src = it.img;
+                lbImg.classList.remove('opacity-0');
+                lbLoading.classList.add('hidden');
+            };
+            img.src = it.img;
+
+            lbTitle.textContent = it.title;
+            lbTag.textContent = `${it.tag} • ${it.category} • By ${it.author}`;
+            applyEffectToLB();
+        }
+
+        function closeLightbox() {
+            lb.classList.add('hidden');
+            isZoomed = false;
+            zoomScale = 1;
+            lbImg.style.transform = 'scale(1)';
+            lbImg.classList.remove('zoomed', 'zoom-out');
+            lbImg.classList.add('zoom-in');
+        }
+
+        function prev() {
+            current = (current - 1 + filtered.length) % filtered.length;
+            openLightbox(current);
+        }
+
+        function next() {
+            current = (current + 1) % filtered.length;
+            openLightbox(current);
+        }
+
+        function downloadImage(it) {
+            const a = document.createElement('a');
+            a.href = it.img;
+            a.download = it.title.replace(/\s+/g, '-') + '.jpg';
+            a.click();
+            showToast('Download started');
+        }
+
+        function shareImage(it) {
+            if (navigator.share) {
+                navigator.share({
+                    title: it.title,
+                    text: `Check out this image: ${it.title}`,
+                    url: it.img
+                }).then(() => showToast('Shared successfully'))
+                    .catch(() => { });
+            } else {
+                navigator.clipboard.writeText(it.img);
+                showToast('Link copied to clipboard');
+            }
+        }
+
+        // Image zoom functionality
+        lbImg.addEventListener('click', () => {
+            if (!isZoomed) {
+                isZoomed = true;
+                zoomScale = 2;
+                lbImg.style.transform = 'scale(2)';
+                lbImg.classList.remove('zoom-in');
+                lbImg.classList.add('zoom-out', 'zoomed');
+            } else {
+                isZoomed = false;
+                zoomScale = 1;
+                lbImg.style.transform = 'scale(1)';
+                lbImg.classList.remove('zoomed', 'zoom-out');
+                lbImg.classList.add('zoom-in');
+            }
+        });
+
+        prevBtn.onclick = () => prev();
+        nextBtn.onclick = () => next();
+        closeBtn.onclick = closeLightbox;
+        downloadBtn.onclick = () => downloadImage(filtered[current]);
+        shareBtn.onclick = () => shareImage(filtered[current]);
+
+        window.addEventListener('keydown', e => {
+            if (!lb.classList.contains('hidden')) {
+                if (e.key === 'ArrowLeft') prev();
+                if (e.key === 'ArrowRight') next();
+                if (e.key === 'Escape') closeLightbox();
+            }
+        });
+
+        filterButtons.forEach(btn => {
+            btn.onclick = () => {
+                filterButtons.forEach(b => b.classList.remove('active', 'bg-gradient-to-r', 'from-accent', 'to-indigo-600', 'text-white'));
+                btn.classList.add('active', 'bg-gradient-to-r', 'from-accent', 'to-indigo-600', 'text-white');
+                const f = btn.dataset.filter;
+                applyFilters(f);
+            };
+        });
+
+        function applyFilters(category = 'all') {
+            const q = qInput.value.toLowerCase();
+            filtered = images.filter(i =>
+                (category === 'all' || i.category === category) &&
+                (i.title.toLowerCase().includes(q) || i.tag.toLowerCase().includes(q) || i.author.toLowerCase().includes(q))
+            );
+            renderGrid(filtered);
+        }
+
+        qInput.oninput = () => applyFilters(document.querySelector('.filter-btn.active').dataset.filter);
+        sortSelect.onchange = () => renderGrid(filtered);
+
+        effectSelect.onchange = applyEffectToThumbnails;
+
+        function applyEffectToThumbnails() {
+            const val = effectSelect.value;
+            document.querySelectorAll('.thumb').forEach(img => {
+                switch (val) {
+                    case 'b&w': img.style.filter = 'grayscale(1)'; break;
+                    case 'sepia': img.style.filter = 'sepia(0.8)'; break;
+                    case 'vibrant': img.style.filter = 'saturate(1.6)'; break;
+                    default: img.style.filter = 'none';
+                }
+            });
+            applyEffectToLB();
+        }
+
+        function applyEffectToLB() {
+            if (lbImg) {
+                const val = effectSelect.value;
+                switch (val) {
+                    case 'b&w': lbImg.style.filter = 'grayscale(1)'; break;
+                    case 'sepia': lbImg.style.filter = 'sepia(0.8)'; break;
+                    case 'vibrant': lbImg.style.filter = 'saturate(1.6)'; break;
+                    default: lbImg.style.filter = 'none';
+                }
+            }
+        }
+
+        // View mode toggle
+        gridViewBtn.onclick = () => {
+            viewMode = 'grid';
+            gridViewBtn.classList.add('active');
+            listViewBtn.classList.remove('active');
+            renderGrid(filtered);
+        };
+
+        listViewBtn.onclick = () => {
+            viewMode = 'list';
+            listViewBtn.classList.add('active');
+            gridViewBtn.classList.remove('active');
+            renderGrid(filtered);
+        };
+
+        // Add image modal logic
+        addBtn.onclick = () => addModal.classList.remove('hidden');
+        cancelAdd.onclick = () => {
+            addModal.classList.add('hidden');
+            newTitle.value = newTag.value = newUrl.value = "";
+        };
+
+        saveAdd.onclick = () => {
+            const title = newTitle.value.trim();
+            const tag = newTag.value.trim();
+            const url = newUrl.value.trim();
+            if (title && tag && url) {
+                images.push({
+                    title,
+                    tag,
+                    category: tag.toLowerCase(),
+                    img: url,
+                    author: 'You'
+                });
+                applyFilters('all');
+                addModal.classList.add('hidden');
+                newTitle.value = newTag.value = newUrl.value = "";
+                showToast('Image added successfully');
+            } else {
+                showToast('Please fill in all fields');
+            }
+        };
+
+        // Initialize the gallery after a short delay to show loading state
+        setTimeout(initGallery, 1000);
+    </script>
+</body>
+
+</html>
